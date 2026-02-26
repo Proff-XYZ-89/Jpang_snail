@@ -1,0 +1,2047 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TRAP – Robotic Pesticide Application System</title>
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;600;700;900&family=Share+Tech+Mono&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
+  <style>
+    /* ─── CSS Variables ─────────────────────────────────────── */
+    :root {
+      --bg:         #050a07;
+      --bg2:        #0a110c;
+      --bg3:        #0d1810;
+      --panel:      #0f1e13;
+      --panel2:     #162a1a;
+      --border:     #1e3c24;
+      --green:      #00ff6a;
+      --green2:     #00c94f;
+      --green3:     #007a30;
+      --teal:       #00e5b0;
+      --amber:      #ffb830;
+      --red:        #ff3d3d;
+      --blue:       #4da6ff;
+      --text:       #c8e6cc;
+      --text2:      #7aad82;
+      --text3:      #3d6642;
+      --glow:       0 0 20px rgba(0,255,106,0.25);
+      --glow-strong:0 0 40px rgba(0,255,106,0.45), 0 0 80px rgba(0,255,106,0.15);
+    }
+
+    /* ─── Reset & Base ──────────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+
+    body {
+      font-family: 'DM Sans', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* ─── Loader ────────────────────────────────────────────── */
+    #loader {
+      position: fixed; inset: 0; z-index: 9999;
+      background: var(--bg);
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      gap: 24px;
+      transition: opacity 0.6s ease, visibility 0.6s;
+    }
+    #loader.hidden { opacity: 0; visibility: hidden; }
+
+    .loader-ring {
+      width: 80px; height: 80px;
+      border-radius: 50%;
+      border: 2px solid var(--border);
+      border-top-color: var(--green);
+      animation: spin 1s linear infinite;
+      box-shadow: var(--glow);
+    }
+    .loader-text {
+      font-family: 'Orbitron', monospace;
+      font-size: 0.7rem;
+      letter-spacing: 4px;
+      color: var(--green2);
+      animation: blink 1s ease infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.3} }
+
+    /* ─── Animated gradient background ─────────────────────── */
+    .bg-grid {
+      position: fixed; inset: 0; z-index: 0;
+      background-image:
+        linear-gradient(rgba(0,255,106,0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0,255,106,0.03) 1px, transparent 1px);
+      background-size: 48px 48px;
+      pointer-events: none;
+    }
+    .bg-grad {
+      position: fixed; inset: 0; z-index: 0;
+      background:
+        radial-gradient(ellipse 80% 50% at 20% 0%, rgba(0,80,30,0.3) 0%, transparent 60%),
+        radial-gradient(ellipse 60% 40% at 80% 100%, rgba(0,50,100,0.2) 0%, transparent 60%);
+      pointer-events: none;
+      animation: bgshift 12s ease-in-out infinite alternate;
+    }
+    @keyframes bgshift {
+      from { opacity: 0.7; }
+      to   { opacity: 1; }
+    }
+
+    /* ─── Main Layout ───────────────────────────────────────── */
+    #app {
+      position: relative; z-index: 1;
+      max-width: 1400px;
+      margin: 0 auto;
+      padding: 24px 20px 60px;
+      opacity: 0;
+      transition: opacity 0.8s ease 0.3s;
+    }
+    #app.visible { opacity: 1; }
+
+    /* ─── Header ────────────────────────────────────────────── */
+    header {
+      text-align: center;
+      padding: 40px 20px 32px;
+      position: relative;
+    }
+
+    .header-badge {
+      display: inline-block;
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 0.65rem;
+      letter-spacing: 4px;
+      color: var(--green2);
+      background: rgba(0,255,106,0.07);
+      border: 1px solid var(--green3);
+      padding: 4px 14px;
+      border-radius: 2px;
+      margin-bottom: 18px;
+      animation: fadedown 0.6s ease 0.4s both;
+    }
+
+    .project-code {
+      font-family: 'Orbitron', monospace;
+      font-size: clamp(2.8rem, 7vw, 5.5rem);
+      font-weight: 900;
+      letter-spacing: -1px;
+      line-height: 1;
+      background: linear-gradient(135deg, #00ff6a 0%, #00c94f 40%, #00e5b0 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      text-shadow: none;
+      filter: drop-shadow(0 0 30px rgba(0,255,106,0.4));
+      animation: fadedown 0.6s ease 0.5s both;
+    }
+
+    .project-title {
+      font-family: 'DM Sans', sans-serif;
+      font-size: clamp(0.75rem, 2vw, 0.95rem);
+      font-weight: 300;
+      color: var(--text2);
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      margin-top: 8px;
+      animation: fadedown 0.6s ease 0.6s both;
+    }
+
+    .subtitle {
+      font-family: 'Share Tech Mono', monospace;
+      font-size: clamp(0.6rem, 1.5vw, 0.75rem);
+      color: var(--text3);
+      letter-spacing: 1px;
+      margin-top: 6px;
+      animation: fadedown 0.6s ease 0.7s both;
+    }
+
+    .header-line {
+      height: 1px;
+      background: linear-gradient(90deg, transparent, var(--green3), var(--green2), var(--green3), transparent);
+      margin-top: 28px;
+      animation: fadedown 0.6s ease 0.8s both;
+    }
+
+    @keyframes fadedown {
+      from { opacity: 0; transform: translateY(-12px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    /* ─── Section Label ─────────────────────────────────────── */
+    .section-label {
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 0.6rem;
+      letter-spacing: 4px;
+      color: var(--text3);
+      text-transform: uppercase;
+      margin-bottom: 14px;
+      display: flex; align-items: center; gap: 10px;
+    }
+    .section-label::after {
+      content: '';
+      flex: 1;
+      height: 1px;
+      background: var(--border);
+    }
+
+    /* ─── Camera Section ────────────────────────────────────── */
+    .cameras-section {
+      margin-top: 32px;
+      animation: fadein 0.7s ease 0.9s both;
+    }
+
+    .camera-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+    }
+
+    @media (max-width: 768px) {
+      .camera-grid { grid-template-columns: 1fr; }
+    }
+
+    .camera-panel {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+      position: relative;
+      transition: box-shadow 0.4s ease;
+    }
+
+    .camera-panel.detecting {
+      border-color: var(--green2);
+      box-shadow: 0 0 0 1px var(--green3), var(--glow-strong);
+      animation: pulseGlow 2s ease-in-out infinite;
+    }
+
+    @keyframes pulseGlow {
+      0%,100% { box-shadow: 0 0 0 1px var(--green3), 0 0 30px rgba(0,255,106,0.3); }
+      50%      { box-shadow: 0 0 0 2px var(--green2), 0 0 60px rgba(0,255,106,0.5), 0 0 100px rgba(0,255,106,0.15); }
+    }
+
+    .camera-panel.egg-detecting {
+      border-color: var(--amber);
+      box-shadow: 0 0 0 1px rgba(255,184,48,0.3), 0 0 40px rgba(255,184,48,0.2);
+      animation: pulseAmber 2s ease-in-out infinite;
+    }
+
+    @keyframes pulseAmber {
+      0%,100% { box-shadow: 0 0 0 1px rgba(255,184,48,0.3), 0 0 30px rgba(255,184,48,0.2); }
+      50%      { box-shadow: 0 0 0 2px var(--amber), 0 0 60px rgba(255,184,48,0.4); }
+    }
+
+    .camera-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 12px 16px;
+      background: var(--panel2);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .camera-title {
+      font-family: 'Orbitron', monospace;
+      font-size: 0.65rem;
+      font-weight: 600;
+      letter-spacing: 2px;
+      color: var(--text);
+    }
+
+    .status-pill {
+      display: flex; align-items: center; gap: 6px;
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 0.6rem;
+      letter-spacing: 1px;
+      padding: 4px 10px;
+      border-radius: 20px;
+      border: 1px solid;
+      transition: all 0.4s ease;
+    }
+
+    .status-pill.detecting {
+      color: var(--green);
+      border-color: var(--green3);
+      background: rgba(0,255,106,0.08);
+    }
+
+    .status-pill.no-detect {
+      color: var(--red);
+      border-color: rgba(255,61,61,0.3);
+      background: rgba(255,61,61,0.05);
+    }
+
+    .status-dot {
+      width: 6px; height: 6px;
+      border-radius: 50%;
+      background: currentColor;
+      animation: dotpulse 1.5s ease-in-out infinite;
+    }
+    .status-pill.no-detect .status-dot { animation: none; }
+    @keyframes dotpulse {
+      0%,100%{opacity:1;transform:scale(1)}
+      50%{opacity:0.5;transform:scale(1.4)}
+    }
+
+    .camera-feed {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16/9;
+      background: #020804;
+      overflow: hidden;
+    }
+
+    .camera-feed img, .camera-feed video {
+      width: 100%; height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    /* Scanline overlay */
+    .camera-feed::after {
+      content: '';
+      position: absolute; inset: 0;
+      background: repeating-linear-gradient(
+        0deg,
+        transparent,
+        transparent 2px,
+        rgba(0,0,0,0.08) 2px,
+        rgba(0,0,0,0.08) 4px
+      );
+      pointer-events: none;
+    }
+
+    .feed-placeholder {
+      width: 100%; height: 100%;
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      gap: 12px;
+      color: var(--text3);
+    }
+
+    .feed-icon {
+      width: 48px; height: 48px;
+      opacity: 0.3;
+    }
+
+    .feed-label {
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 0.65rem;
+      letter-spacing: 2px;
+    }
+
+    /* Corner decorations */
+    .camera-corner {
+      position: absolute;
+      width: 16px; height: 16px;
+      border-color: var(--green2);
+      border-style: solid;
+      opacity: 0.6;
+    }
+    .camera-corner.tl { top: 6px; left: 6px; border-width: 2px 0 0 2px; }
+    .camera-corner.tr { top: 6px; right: 6px; border-width: 2px 2px 0 0; }
+    .camera-corner.bl { bottom: 6px; left: 6px; border-width: 0 0 2px 2px; }
+    .camera-corner.br { bottom: 6px; right: 6px; border-width: 0 2px 2px 0; }
+
+    .camera-footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 8px 16px;
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 0.55rem;
+      color: var(--text3);
+      background: var(--panel2);
+      border-top: 1px solid var(--border);
+    }
+
+    .live-badge {
+      display: flex; align-items: center; gap: 5px;
+      color: var(--green2);
+    }
+    .live-dot {
+      width: 5px; height: 5px;
+      border-radius: 50%;
+      background: var(--green);
+      animation: dotpulse 1s ease infinite;
+    }
+
+    /* ─── Mode Control ──────────────────────────────────────── */
+    .mode-section {
+      margin-top: 28px;
+      animation: fadein 0.7s ease 1.0s both;
+    }
+
+    .mode-container {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 24px 32px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+      flex-wrap: wrap;
+    }
+
+    .mode-left { flex: 1; min-width: 200px; }
+    .mode-heading {
+      font-family: 'Orbitron', monospace;
+      font-size: 0.65rem;
+      letter-spacing: 3px;
+      color: var(--text2);
+      margin-bottom: 10px;
+    }
+
+    .mode-status-text {
+      font-family: 'Orbitron', monospace;
+      font-size: clamp(1rem, 2.5vw, 1.4rem);
+      font-weight: 700;
+      transition: color 0.4s ease;
+    }
+    .mode-status-text.auto { color: var(--green); filter: drop-shadow(0 0 8px rgba(0,255,106,0.5)); }
+    .mode-status-text.manual { color: var(--blue); filter: drop-shadow(0 0 8px rgba(77,166,255,0.5)); }
+
+    .mode-desc {
+      font-size: 0.75rem;
+      color: var(--text3);
+      margin-top: 4px;
+    }
+
+    .mode-buttons {
+      display: flex;
+      gap: 12px;
+      flex-shrink: 0;
+    }
+
+    .mode-btn {
+      font-family: 'Orbitron', monospace;
+      font-size: 0.65rem;
+      letter-spacing: 2px;
+      font-weight: 600;
+      padding: 12px 28px;
+      border-radius: 8px;
+      border: 1px solid;
+      cursor: pointer;
+      transition: all 0.3s ease;
+      position: relative;
+      overflow: hidden;
+      background: transparent;
+    }
+    .mode-btn::before {
+      content: '';
+      position: absolute; inset: 0;
+      opacity: 0;
+      transition: opacity 0.3s ease;
+    }
+    .mode-btn:hover::before { opacity: 1; }
+    .mode-btn:active { transform: scale(0.97); }
+
+    .mode-btn.auto-btn {
+      color: var(--green2);
+      border-color: var(--green3);
+    }
+    .mode-btn.auto-btn::before { background: rgba(0,255,106,0.07); }
+    .mode-btn.auto-btn.active {
+      color: var(--bg);
+      background: var(--green2);
+      border-color: var(--green);
+      box-shadow: 0 0 24px rgba(0,255,106,0.4);
+    }
+    .mode-btn.auto-btn.active::before { background: rgba(255,255,255,0.1); }
+
+    .mode-btn.manual-btn {
+      color: var(--blue);
+      border-color: rgba(77,166,255,0.3);
+    }
+    .mode-btn.manual-btn::before { background: rgba(77,166,255,0.07); }
+    .mode-btn.manual-btn.active {
+      color: var(--bg);
+      background: var(--blue);
+      border-color: var(--blue);
+      box-shadow: 0 0 24px rgba(77,166,255,0.4);
+    }
+    .mode-btn.manual-btn.active::before { background: rgba(255,255,255,0.1); }
+
+    /* ─── Control Section ───────────────────────────────────── */
+    .control-section {
+      margin-top: 28px;
+      animation: fadein 0.7s ease 1.1s both;
+    }
+
+    .control-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+    }
+
+    @media (max-width: 768px) {
+      .control-grid { grid-template-columns: 1fr; }
+    }
+
+    /* ─── Joystick Panel ────────────────────────────────────── */
+    .joystick-panel {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 20px;
+      position: relative;
+      transition: opacity 0.4s ease;
+    }
+
+    .joystick-panel.disabled {
+      opacity: 0.35;
+      pointer-events: none;
+    }
+
+    .joystick-panel-title {
+      font-family: 'Orbitron', monospace;
+      font-size: 0.65rem;
+      letter-spacing: 3px;
+      color: var(--text2);
+      align-self: flex-start;
+    }
+
+    .joystick-area {
+      position: relative;
+      width: 200px; height: 200px;
+      flex-shrink: 0;
+    }
+
+    .joystick-base {
+      position: absolute; inset: 0;
+      border-radius: 50%;
+      background: radial-gradient(circle at 40% 35%, #16301a, #0a1a0e);
+      border: 1px solid var(--border);
+      box-shadow: inset 0 2px 10px rgba(0,0,0,0.5), 0 0 0 1px var(--border);
+    }
+
+    /* Crosshair lines */
+    .joystick-base::before,
+    .joystick-base::after {
+      content: '';
+      position: absolute;
+      background: rgba(0,255,106,0.08);
+    }
+    .joystick-base::before {
+      width: 1px; height: 100%;
+      left: 50%; top: 0; transform: translateX(-50%);
+    }
+    .joystick-base::after {
+      height: 1px; width: 100%;
+      top: 50%; left: 0; transform: translateY(-50%);
+    }
+
+    .joystick-ring {
+      position: absolute;
+      border-radius: 50%;
+      border: 1px dashed rgba(0,255,106,0.15);
+    }
+    .joystick-ring.r1 { inset: 25%; }
+    .joystick-ring.r2 { inset: 10%; }
+
+    .joystick-knob {
+      position: absolute;
+      width: 60px; height: 60px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 30%, #1e4a26, #0f2412);
+      border: 2px solid var(--green3);
+      box-shadow: 0 0 16px rgba(0,255,106,0.3), inset 0 1px 3px rgba(255,255,255,0.1);
+      cursor: grab;
+      top: 50%; left: 50%;
+      transform: translate(-50%, -50%);
+      transition: box-shadow 0.15s ease;
+      touch-action: none;
+      user-select: none;
+    }
+    .joystick-knob:active { cursor: grabbing; box-shadow: 0 0 28px rgba(0,255,106,0.55); }
+    .joystick-knob::after {
+      content: '';
+      position: absolute;
+      width: 12px; height: 12px;
+      border-radius: 50%;
+      background: var(--green);
+      top: 50%; left: 50%;
+      transform: translate(-50%,-50%);
+      opacity: 0.7;
+    }
+
+    .joystick-values {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      width: 100%;
+    }
+
+    .joy-val {
+      background: var(--bg3);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 8px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .joy-val-label {
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 0.55rem;
+      color: var(--text3);
+      letter-spacing: 2px;
+    }
+    .joy-val-num {
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 1rem;
+      color: var(--green);
+      font-weight: bold;
+    }
+
+    .direction-badge {
+      font-family: 'Orbitron', monospace;
+      font-size: 0.65rem;
+      letter-spacing: 3px;
+      color: var(--green2);
+      background: rgba(0,255,106,0.06);
+      border: 1px solid var(--green3);
+      border-radius: 4px;
+      padding: 6px 20px;
+      text-align: center;
+      width: 100%;
+      min-height: 34px;
+      display: flex; align-items: center; justify-content: center;
+      transition: all 0.2s ease;
+    }
+
+    /* ─── Status Panel ──────────────────────────────────────── */
+    .status-panel {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .status-panel-title {
+      font-family: 'Orbitron', monospace;
+      font-size: 0.65rem;
+      letter-spacing: 3px;
+      color: var(--text2);
+    }
+
+    .stat-row {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .stat-label {
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 0.55rem;
+      letter-spacing: 2px;
+      color: var(--text3);
+    }
+    .stat-value {
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 0.85rem;
+      color: var(--text);
+    }
+    .stat-bar {
+      height: 4px;
+      background: var(--bg3);
+      border-radius: 2px;
+      overflow: hidden;
+      margin-top: 4px;
+    }
+    .stat-bar-fill {
+      height: 100%;
+      border-radius: 2px;
+      background: linear-gradient(90deg, var(--green3), var(--green));
+      transition: width 1.5s ease;
+    }
+
+    .divider {
+      height: 1px;
+      background: var(--border);
+    }
+
+    .alert-box {
+      border-radius: 8px;
+      padding: 10px 14px;
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 0.65rem;
+      letter-spacing: 1px;
+      line-height: 1.6;
+      border: 1px solid;
+    }
+    .alert-box.green {
+      color: var(--green2);
+      border-color: var(--green3);
+      background: rgba(0,255,106,0.05);
+    }
+    .alert-box.amber {
+      color: var(--amber);
+      border-color: rgba(255,184,48,0.3);
+      background: rgba(255,184,48,0.05);
+    }
+    .alert-box.red {
+      color: var(--red);
+      border-color: rgba(255,61,61,0.3);
+      background: rgba(255,61,61,0.05);
+    }
+    .alert-box.neutral {
+      color: var(--text2);
+      border-color: var(--border);
+      background: rgba(0,0,0,0.2);
+    }
+
+    .log-area {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      height: 130px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .log-area::-webkit-scrollbar { width: 4px; }
+    .log-area::-webkit-scrollbar-track { background: transparent; }
+    .log-area::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+    .log-entry {
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 0.6rem;
+      line-height: 1.5;
+      color: var(--text3);
+    }
+    .log-entry .ts { color: var(--green3); }
+    .log-entry .msg { color: var(--text2); }
+    .log-entry.highlight .msg { color: var(--green2); }
+    .log-entry.warn .msg { color: var(--amber); }
+
+    @keyframes fadein {
+      from { opacity: 0; transform: translateY(16px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+
+    /* ─── Actuator Section ──────────────────────────────────── */
+    .actuator-section { margin-top: 28px; animation: fadein 0.7s ease 1.2s both; }
+    .actuator-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+    @media (max-width: 768px) { .actuator-grid { grid-template-columns: 1fr; } }
+
+    /* Arm Panel */
+    .arm-panel, .pump-panel {
+      background: var(--panel); border: 1px solid var(--border);
+      border-radius: 12px; padding: 24px;
+      display: flex; flex-direction: column; gap: 18px;
+      transition: opacity 0.4s ease;
+    }
+    .arm-panel.disabled, .pump-panel.disabled { opacity: 0.35; pointer-events: none; }
+    .arm-panel-title, .pump-panel-title {
+      font-family: 'Orbitron', monospace; font-size: 0.65rem;
+      letter-spacing: 3px; color: var(--text2);
+    }
+
+    /* Rotation Wheel */
+    .rotation-wrap { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+    .sub-label {
+      font-family: 'Share Tech Mono', monospace; font-size: 0.55rem;
+      letter-spacing: 2px; color: var(--text3); align-self: flex-start;
+    }
+    .rotation-wheel-area { position: relative; width: 110px; height: 110px; cursor: grab; user-select: none; touch-action: none; }
+    .rotation-wheel-area:active { cursor: grabbing; }
+    .rotation-base {
+      position: absolute; inset: 0; border-radius: 50%;
+      background: radial-gradient(circle at 40% 35%, #16301a, #0a1a0e);
+      border: 1px solid var(--border);
+    }
+    .rotation-ring-deco {
+      position: absolute; border-radius: 50%; border: 1px dashed rgba(0,255,106,0.12);
+    }
+    .rotation-ring-deco.r1 { inset: 20%; }
+    .rotation-ring-deco.r2 { inset: 8%; }
+    .rotation-needle {
+      position: absolute; width: 3px; height: 38px;
+      background: linear-gradient(to top, transparent 10%, var(--green));
+      border-radius: 2px; bottom: 50%; left: 50%;
+      transform-origin: bottom center;
+      transform: translateX(-50%) rotate(0deg);
+      pointer-events: none;
+      box-shadow: 0 0 6px rgba(0,255,106,0.5);
+      transition: transform 0.05s linear;
+    }
+    .rotation-center {
+      position: absolute; width: 10px; height: 10px; border-radius: 50%;
+      background: var(--green); top: 50%; left: 50%;
+      transform: translate(-50%,-50%);
+      box-shadow: 0 0 10px rgba(0,255,106,0.7);
+      pointer-events: none;
+    }
+    .rotation-val {
+      font-family: 'Share Tech Mono', monospace; font-size: 0.9rem;
+      color: var(--green); text-align: center;
+    }
+
+    /* Extend Slider */
+    .slider-row { display: flex; flex-direction: column; gap: 6px; }
+    .slider-header { display: flex; justify-content: space-between; }
+    .slider-val { font-family: 'Share Tech Mono', monospace; font-size: 0.75rem; color: var(--green); }
+    input[type=range] {
+      -webkit-appearance: none; appearance: none;
+      width: 100%; height: 4px; background: var(--border); border-radius: 2px; outline: none;
+    }
+    input[type=range]::-webkit-slider-thumb {
+      -webkit-appearance: none; width: 18px; height: 18px; border-radius: 50%;
+      background: var(--green2); cursor: pointer;
+      box-shadow: 0 0 10px rgba(0,255,106,0.5); border: 2px solid var(--bg);
+    }
+    input[type=range]::-moz-range-thumb {
+      width: 18px; height: 18px; border-radius: 50%;
+      background: var(--green2); cursor: pointer;
+      box-shadow: 0 0 10px rgba(0,255,106,0.5); border: 2px solid var(--bg);
+    }
+
+    /* Pickup Button */
+    .pickup-btn {
+      width: 100%; font-family: 'Orbitron', monospace; font-size: 0.65rem;
+      font-weight: 700; letter-spacing: 3px; padding: 14px; border-radius: 8px;
+      border: 1px solid var(--green3); background: transparent; color: var(--green2);
+      cursor: pointer; transition: all 0.25s ease; overflow: hidden; position: relative;
+    }
+    .pickup-btn:hover { background: rgba(0,255,106,0.08); border-color: var(--green2); box-shadow: 0 0 20px rgba(0,255,106,0.2); }
+    .pickup-btn.firing { background: var(--green2); color: var(--bg); box-shadow: 0 0 30px rgba(0,255,106,0.5); transform: scale(0.98); }
+
+    /* Pump Panel */
+    .pump-visual { display: flex; align-items: center; justify-content: center; }
+    .pump-toggle-btn {
+      width: 130px; height: 130px; border-radius: 50%; border: 2px solid var(--border);
+      background: radial-gradient(circle at 40% 35%, #16301a, #0a1a0e);
+      cursor: pointer; transition: all 0.3s ease;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+    }
+    .pump-toggle-btn:hover { border-color: var(--green3); box-shadow: 0 0 20px rgba(0,255,106,0.15); }
+    .pump-toggle-btn.pump-on {
+      border-color: var(--teal);
+      box-shadow: 0 0 30px rgba(0,229,176,0.4), 0 0 60px rgba(0,229,176,0.15);
+      animation: pumpPulse 1.5s ease-in-out infinite;
+    }
+    @keyframes pumpPulse {
+      0%,100% { box-shadow: 0 0 30px rgba(0,229,176,0.3); }
+      50%      { box-shadow: 0 0 55px rgba(0,229,176,0.6); }
+    }
+    .pump-icon { width: 44px; height: 44px; transition: all 0.3s ease; }
+    .pump-icon .pi-arc { stroke: var(--text3); fill: none; stroke-width: 4; stroke-linecap: round; transition: stroke 0.3s; }
+    .pump-icon .pi-line { stroke: var(--text3); stroke-width: 4; stroke-linecap: round; transition: stroke 0.3s; }
+    .pump-toggle-btn.pump-on .pi-arc,
+    .pump-toggle-btn.pump-on .pi-line { stroke: var(--teal); filter: drop-shadow(0 0 4px rgba(0,229,176,0.8)); }
+    .pump-btn-label { font-family: 'Orbitron', monospace; font-size: 0.55rem; letter-spacing: 2px; color: var(--text3); transition: color 0.3s; }
+    .pump-toggle-btn.pump-on .pump-btn-label { color: var(--teal); }
+
+    .pump-stats { display: flex; flex-direction: column; gap: 8px; }
+    .pump-stat-row {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 7px 12px; background: var(--bg3); border: 1px solid var(--border); border-radius: 6px;
+    }
+    .pump-stat-label { font-family: 'Share Tech Mono', monospace; font-size: 0.55rem; letter-spacing: 2px; color: var(--text3); }
+    .pump-stat-val { font-family: 'Share Tech Mono', monospace; font-size: 0.72rem; color: var(--text2); transition: color 0.3s; }
+    .pump-stat-val.active { color: var(--teal); }
+    .flow-bar { height: 5px; background: var(--bg3); border: 1px solid var(--border); border-radius: 3px; overflow: hidden; }
+    .flow-fill { height: 100%; width: 0%; background: linear-gradient(90deg, var(--green3), var(--teal)); border-radius: 3px; transition: width 0.6s ease; overflow: hidden; position: relative; }
+    .flow-fill.active::after { content: ''; position: absolute; top:0; left:-100%; width:100%; height:100%; background: linear-gradient(90deg,transparent,rgba(255,255,255,0.4),transparent); animation: shimmer 1.2s linear infinite; }
+    @keyframes shimmer { to { left: 200%; } }
+
+    /* ─── Map Section ───────────────────────────────────────── */
+    .map-section { margin-top: 28px; animation: fadein 0.7s ease 1.3s both; }
+
+    .map-container {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+    }
+
+    .map-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 12px 20px;
+      background: var(--panel2);
+      border-bottom: 1px solid var(--border);
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .map-title {
+      font-family: 'Orbitron', monospace;
+      font-size: 0.65rem;
+      letter-spacing: 3px;
+      color: var(--text2);
+    }
+
+    .map-coords { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+
+    .coord-chip {
+      display: flex; align-items: center; gap: 6px;
+      font-family: 'Share Tech Mono', monospace; font-size: 0.6rem;
+      letter-spacing: 1px; color: var(--text2);
+      background: var(--bg3); border: 1px solid var(--border);
+      border-radius: 4px; padding: 4px 10px;
+    }
+    .coord-chip span { color: var(--green2); }
+
+    .map-frame {
+      position: relative;
+      width: 100%;
+      height: 420px;
+    }
+    #gmap { width: 100%; height: 100%; }
+
+    .map-corner {
+      position: absolute; width: 20px; height: 20px;
+      border-color: var(--green2); border-style: solid;
+      opacity: 0.7; z-index: 10; pointer-events: none;
+    }
+    .map-corner.tl { top: 8px; left: 8px; border-width: 2px 0 0 2px; }
+    .map-corner.tr { top: 8px; right: 8px; border-width: 2px 2px 0 0; }
+    .map-corner.bl { bottom: 8px; left: 8px; border-width: 0 0 2px 2px; }
+    .map-corner.br { bottom: 8px; right: 8px; border-width: 0 2px 2px 0; }
+
+    .map-footer {
+      display: grid; grid-template-columns: repeat(4, 1fr);
+      border-top: 1px solid var(--border);
+    }
+    .map-stat {
+      display: flex; flex-direction: column; align-items: center; gap: 3px;
+      padding: 12px 10px; border-right: 1px solid var(--border);
+    }
+    .map-stat:last-child { border-right: none; }
+    .map-stat-label { font-family: 'Share Tech Mono', monospace; font-size: 0.5rem; letter-spacing: 2px; color: var(--text3); }
+    .map-stat-val   { font-family: 'Share Tech Mono', monospace; font-size: 0.75rem; color: var(--green2); }
+
+    .map-controls { display: flex; gap: 8px; flex-wrap: wrap; }
+    .map-btn {
+      font-family: 'Share Tech Mono', monospace; font-size: 0.55rem;
+      letter-spacing: 2px; padding: 5px 12px; border-radius: 4px;
+      border: 1px solid var(--border); background: transparent;
+      color: var(--text2); cursor: pointer; transition: all 0.2s ease;
+    }
+    .map-btn:hover  { border-color: var(--green3); color: var(--green2); background: rgba(0,255,106,0.05); }
+    .map-btn.active { border-color: var(--green2); color: var(--green); background: rgba(0,255,106,0.08); }
+
+    /* Shown when no API key */
+    .no-api-overlay {
+      position: absolute; inset: 0;
+      background: #0a110c;
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      gap: 16px; z-index: 5;
+    }
+    .no-api-overlay.hidden { display: none; }
+    .no-api-title { font-family: 'Orbitron', monospace; font-size: 0.8rem; letter-spacing: 3px; color: var(--text2); }
+    .no-api-sub   { font-family: 'Share Tech Mono', monospace; font-size: 0.65rem; color: var(--text3); text-align: center; line-height: 2; }
+    .no-api-sub code { color: var(--green2); background: rgba(0,255,106,0.08); border: 1px solid var(--green3); padding: 1px 6px; border-radius: 3px; }
+
+    @media (max-width: 600px) {
+      .map-footer { grid-template-columns: 1fr 1fr; }
+      .map-stat:nth-child(2) { border-right: none; }
+    }
+
+    /* ─── Map Section ───────────────────────────────────────── */
+    .map-section { margin-top: 28px; animation: fadein 0.7s ease 1.3s both; }
+
+    .map-container {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+      position: relative;
+    }
+
+    .map-header {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 12px 16px;
+      background: var(--panel2);
+      border-bottom: 1px solid var(--border);
+    }
+    .map-header-left { display: flex; align-items: center; gap: 12px; }
+    .map-title {
+      font-family: 'Orbitron', monospace; font-size: 0.65rem;
+      font-weight: 600; letter-spacing: 2px; color: var(--text);
+    }
+
+    .map-coords {
+      font-family: 'Share Tech Mono', monospace; font-size: 0.6rem;
+      color: var(--green2);
+      background: rgba(0,255,106,0.07);
+      border: 1px solid var(--green3);
+      padding: 3px 10px; border-radius: 3px;
+    }
+
+    .map-controls {
+      display: flex; gap: 8px;
+    }
+    .map-ctrl-btn {
+      font-family: 'Share Tech Mono', monospace; font-size: 0.55rem;
+      letter-spacing: 1px; padding: 5px 12px; border-radius: 4px;
+      border: 1px solid var(--border); background: transparent;
+      color: var(--text2); cursor: pointer; transition: all 0.2s ease;
+    }
+    .map-ctrl-btn:hover { border-color: var(--green3); color: var(--green2); background: rgba(0,255,106,0.05); }
+    .map-ctrl-btn.active { border-color: var(--green2); color: var(--green); background: rgba(0,255,106,0.1); }
+
+    #mapEl {
+      width: 100%; height: 380px;
+      background: #0a110c;
+    }
+
+    /* Override Leaflet styles to match dark theme */
+    .leaflet-container { background: #050a07 !important; font-family: 'Share Tech Mono', monospace; }
+    .leaflet-tile { filter: brightness(0.55) saturate(0.6) hue-rotate(90deg); }
+    .leaflet-control-zoom a {
+      background: var(--panel2) !important; color: var(--green2) !important;
+      border-color: var(--border) !important;
+      font-family: 'Share Tech Mono', monospace !important;
+    }
+    .leaflet-control-zoom a:hover { background: var(--panel) !important; color: var(--green) !important; }
+    .leaflet-control-attribution {
+      background: rgba(5,10,7,0.8) !important; color: var(--text3) !important;
+      font-size: 0.45rem !important;
+    }
+    .leaflet-control-attribution a { color: var(--green3) !important; }
+    .leaflet-popup-content-wrapper {
+      background: var(--panel2) !important; color: var(--text) !important;
+      border: 1px solid var(--border) !important; border-radius: 8px !important;
+      box-shadow: 0 0 20px rgba(0,255,106,0.2) !important;
+    }
+    .leaflet-popup-tip { background: var(--panel2) !important; }
+
+    .map-footer {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 8px 16px;
+      font-family: 'Share Tech Mono', monospace; font-size: 0.55rem;
+      color: var(--text3);
+      background: var(--panel2);
+      border-top: 1px solid var(--border);
+      flex-wrap: wrap; gap: 8px;
+    }
+    .map-stat { display: flex; align-items: center; gap: 6px; }
+    .map-stat-val { color: var(--green2); }
+
+    /* Custom robot marker */
+    .robot-marker-wrap {
+      width: 36px; height: 36px;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .robot-marker-inner {
+      width: 16px; height: 16px;
+      background: var(--green);
+      border-radius: 50%;
+      border: 2px solid var(--bg);
+      box-shadow: 0 0 0 3px rgba(0,255,106,0.3), 0 0 16px rgba(0,255,106,0.6);
+      position: relative;
+      animation: markerPulse 2s ease-in-out infinite;
+    }
+    @keyframes markerPulse {
+      0%,100% { box-shadow: 0 0 0 3px rgba(0,255,106,0.3), 0 0 16px rgba(0,255,106,0.5); }
+      50%      { box-shadow: 0 0 0 8px rgba(0,255,106,0.1), 0 0 30px rgba(0,255,106,0.7); }
+    }
+
+    /* ─── Map Section ───────────────────────────────────────── */
+    .map-section { margin-top: 28px; animation: fadein 0.7s ease 1.25s both; }
+
+    .map-container {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+      position: relative;
+    }
+
+    .map-header {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 12px 16px;
+      background: var(--panel2);
+      border-bottom: 1px solid var(--border);
+      flex-wrap: wrap; gap: 10px;
+    }
+    .map-title {
+      font-family: 'Orbitron', monospace; font-size: 0.65rem;
+      font-weight: 600; letter-spacing: 2px; color: var(--text);
+    }
+    .map-controls { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .map-btn {
+      font-family: 'Share Tech Mono', monospace; font-size: 0.6rem;
+      letter-spacing: 1px; padding: 5px 14px; border-radius: 4px;
+      border: 1px solid var(--border); background: transparent;
+      color: var(--text2); cursor: pointer; transition: all 0.2s ease;
+    }
+    .map-btn:hover { border-color: var(--green3); color: var(--green2); background: rgba(0,255,106,0.05); }
+    .map-btn.active { border-color: var(--green2); color: var(--bg); background: var(--green2); }
+    .map-btn.danger { border-color: rgba(255,61,61,0.3); color: var(--red); }
+    .map-btn.danger:hover { background: rgba(255,61,61,0.08); }
+
+    #map {
+      height: 420px;
+      width: 100%;
+      background: #0a1a0e;
+    }
+
+    /* Override Leaflet defaults to match dark theme */
+    .leaflet-container { background: #0a1a0e !important; font-family: 'Share Tech Mono', monospace; }
+    .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) saturate(0.6) brightness(0.75); }
+    .leaflet-control-zoom a {
+      background: var(--panel2) !important; color: var(--green2) !important;
+      border-color: var(--border) !important; font-family: 'Orbitron', monospace !important;
+    }
+    .leaflet-control-zoom a:hover { background: var(--panel) !important; }
+    .leaflet-control-attribution { display: none; }
+    .leaflet-popup-content-wrapper {
+      background: var(--panel2) !important; border: 1px solid var(--border) !important;
+      border-radius: 8px !important; color: var(--text) !important;
+      font-family: 'Share Tech Mono', monospace !important;
+      box-shadow: 0 0 20px rgba(0,255,106,0.15) !important;
+    }
+    .leaflet-popup-tip { background: var(--panel2) !important; }
+    .leaflet-popup-content { font-size: 0.65rem !important; line-height: 1.8 !important; }
+
+    .map-footer {
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px;
+      background: var(--border);
+      border-top: 1px solid var(--border);
+    }
+    @media (max-width: 600px) { .map-footer { grid-template-columns: repeat(2, 1fr); } }
+    .map-stat {
+      background: var(--panel2); padding: 10px 16px;
+      display: flex; flex-direction: column; gap: 3px;
+    }
+    .map-stat-label { font-family: 'Share Tech Mono', monospace; font-size: 0.5rem; letter-spacing: 2px; color: var(--text3); }
+    .map-stat-val { font-family: 'Share Tech Mono', monospace; font-size: 0.75rem; color: var(--green2); }
+
+    /* ─── Footer ────────────────────────────────────────────── */
+    footer {
+      text-align: center;
+      margin-top: 40px;
+      padding-top: 20px;
+      border-top: 1px solid var(--border);
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 0.55rem;
+      color: var(--text3);
+      letter-spacing: 2px;
+      animation: fadein 0.7s ease 1.2s both;
+    }
+  </style>
+</head>
+<body>
+
+<!-- ─── Loader ───────────────────────────────────────────── -->
+<div id="loader">
+  <div class="loader-ring"></div>
+  <div class="loader-text">INITIALIZING TRAP SYSTEM...</div>
+</div>
+
+<!-- ─── Background ──────────────────────────────────────── -->
+<div class="bg-grid"></div>
+<div class="bg-grad"></div>
+
+<!-- ─── App ─────────────────────────────────────────────── -->
+<div id="app">
+
+  <!-- ── Header ─────────────────────────────────────────── -->
+  <header>
+    <div class="header-badge">JPNHS · JOSE PANGANIBAN · AGRI-TECH</div>
+    <div class="project-code">TRAP</div>
+    <div class="project-title">Threat Response to Apple-snail Proliferation</div>
+    <div class="subtitle">Smart Detection and Automated Pesticide Deployment System</div>
+    <div class="header-line"></div>
+  </header>
+
+  <!-- ── Camera Feeds ───────────────────────────────────── -->
+  <section class="cameras-section">
+    <div class="section-label">⬡ VISION MODULES</div>
+    <div class="camera-grid">
+
+      <!-- Snail Detection Camera -->
+      <div class="camera-panel" id="snailPanel">
+        <div class="camera-header">
+          <span class="camera-title">⬡ SNAIL DETECTION</span>
+          <span class="status-pill detecting" id="snailStatus">
+            <span class="status-dot"></span>
+            <span id="snailStatusText">DETECTING</span>
+          </span>
+        </div>
+        <div class="camera-feed">
+          <img src="/video_feed" alt="Snail Detection Feed"
+               onerror="this.style.display='none';document.getElementById('snailFallback').style.display='flex'"
+               style="width:100%;height:100%;object-fit:cover;" />
+          <div class="feed-placeholder" id="snailFallback">
+            <svg class="feed-icon" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.5">
+              <rect x="4" y="10" width="40" height="28" rx="3"/>
+              <circle cx="24" cy="24" r="8"/>
+              <circle cx="24" cy="24" r="3"/>
+              <line x1="4" y1="24" x2="16" y2="24"/>
+              <line x1="32" y1="24" x2="44" y2="24"/>
+            </svg>
+            <span class="feed-label">SNAIL DETECTION CAM</span>
+            <span style="font-size:0.55rem;color:var(--text3);font-family:'Share Tech Mono',monospace;">STREAM UNAVAILABLE</span>
+          </div>
+          <div class="camera-corner tl"></div>
+          <div class="camera-corner tr"></div>
+          <div class="camera-corner bl"></div>
+          <div class="camera-corner br"></div>
+        </div>
+        <div class="camera-footer">
+          <div class="live-badge"><span class="live-dot"></span>LIVE</div>
+          <span id="snailTime">--:--:--</span>
+          <span>CAM-01 · 1280×720</span>
+        </div>
+      </div>
+
+      <!-- Egg Detection Camera -->
+      <div class="camera-panel" id="eggPanel">
+        <div class="camera-header">
+          <span class="camera-title">⬡ EGG DETECTION</span>
+          <span class="status-pill no-detect" id="eggStatus">
+            <span class="status-dot"></span>
+            <span id="eggStatusText">NO DETECTION</span>
+          </span>
+        </div>
+        <div class="camera-feed">
+          <img src="/video_feed" alt="Egg Detection Feed"
+               onerror="this.style.display='none';document.getElementById('eggFallback').style.display='flex'"
+               style="width:100%;height:100%;object-fit:cover;" />
+          <div class="feed-placeholder" id="eggFallback">
+            <svg class="feed-icon" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.5">
+              <ellipse cx="24" cy="26" rx="10" ry="13"/>
+              <path d="M14 20 Q24 6 34 20"/>
+              <rect x="4" y="4" width="40" height="40" rx="4"/>
+            </svg>
+            <span class="feed-label">EGG DETECTION CAM</span>
+            <span style="font-size:0.55rem;color:var(--text3);font-family:'Share Tech Mono',monospace;">STREAM UNAVAILABLE</span>
+          </div>
+          <div class="camera-corner tl" style="border-color:var(--amber)"></div>
+          <div class="camera-corner tr" style="border-color:var(--amber)"></div>
+          <div class="camera-corner bl" style="border-color:var(--amber)"></div>
+          <div class="camera-corner br" style="border-color:var(--amber)"></div>
+        </div>
+        <div class="camera-footer">
+          <div class="live-badge"><span class="live-dot"></span>LIVE</div>
+          <span id="eggTime">--:--:--</span>
+          <span>CAM-02 · 1280×720</span>
+        </div>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- ── Mode Control ───────────────────────────────────── -->
+  <section class="mode-section">
+    <div class="section-label">⬡ OPERATION MODE</div>
+    <div class="mode-container">
+      <div class="mode-left">
+        <div class="mode-heading">CURRENT MODE</div>
+        <div class="mode-status-text auto" id="modeStatusText">AUTOMATIC</div>
+        <div class="mode-desc" id="modeDesc">Robot operating autonomously · Joystick disabled</div>
+      </div>
+      <div class="mode-buttons">
+        <button class="mode-btn auto-btn active" id="autoBtn" onclick="setMode('auto')">
+          🟢 AUTOMATIC
+        </button>
+        <button class="mode-btn manual-btn" id="manualBtn" onclick="setMode('manual')">
+          🔵 MANUAL
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── Controls ───────────────────────────────────────── -->
+  <section class="control-section">
+    <div class="section-label">⬡ CONTROL & TELEMETRY</div>
+    <div class="control-grid">
+
+      <!-- Joystick -->
+      <div class="joystick-panel disabled" id="joystickPanel">
+        <div class="joystick-panel-title">⬡ STEERING JOYSTICK</div>
+        <div class="joystick-area" id="joystickArea">
+          <div class="joystick-base">
+            <div class="joystick-ring r1"></div>
+            <div class="joystick-ring r2"></div>
+          </div>
+          <div class="joystick-knob" id="joystickKnob"></div>
+        </div>
+        <div class="joystick-values">
+          <div class="joy-val">
+            <span class="joy-val-label">X AXIS</span>
+            <span class="joy-val-num" id="joyX">+0.00</span>
+          </div>
+          <div class="joy-val">
+            <span class="joy-val-label">Y AXIS</span>
+            <span class="joy-val-num" id="joyY">+0.00</span>
+          </div>
+        </div>
+        <div class="direction-badge" id="directionBadge">IDLE</div>
+      </div>
+
+      <!-- Status & Log Panel -->
+      <div class="status-panel">
+        <div class="status-panel-title">⬡ SYSTEM TELEMETRY</div>
+
+        <div class="stat-row">
+          <span class="stat-label">DETECTION CONFIDENCE · CAM-01</span>
+          <span class="stat-value" id="conf1">78%</span>
+          <div class="stat-bar"><div class="stat-bar-fill" id="confBar1" style="width:78%"></div></div>
+        </div>
+
+        <div class="stat-row">
+          <span class="stat-label">DETECTION CONFIDENCE · CAM-02</span>
+          <span class="stat-value" id="conf2">0%</span>
+          <div class="stat-bar"><div class="stat-bar-fill" id="confBar2" style="width:0%;background:linear-gradient(90deg,#5a3500,var(--amber))"></div></div>
+        </div>
+
+        <div class="divider"></div>
+
+        <div id="alertBox" class="alert-box green">
+          ⬡ SYSTEM NOMINAL · Snail detected in zone A3 · Pesticide arm primed
+        </div>
+
+        <div class="stat-label" style="margin-top:4px;">SYSTEM LOG</div>
+        <div class="log-area" id="logArea"></div>
+      </div>
+
+    </div>
+  </section>
+
+
+  <!-- ── Actuator Controls ──────────────────────────────── -->
+  <section class="actuator-section" id="actuatorSection">
+    <div class="section-label">⬡ ACTUATOR CONTROLS</div>
+    <div class="actuator-grid">
+
+      <!-- Robot Arm Panel -->
+      <div class="arm-panel disabled" id="armPanel">
+        <div class="arm-panel-title">⬡ ROBOT ARM</div>
+
+        <!-- Rotation Wheel -->
+        <div class="rotation-wrap">
+          <span class="sub-label">ARM ROTATION</span>
+          <div class="rotation-wheel-area" id="rotationWheel">
+            <div class="rotation-base"></div>
+            <div class="rotation-ring-deco r2"></div>
+            <div class="rotation-ring-deco r1"></div>
+            <div class="rotation-needle" id="rotationNeedle"></div>
+            <div class="rotation-center"></div>
+          </div>
+          <div class="rotation-val" id="rotationVal">0°</div>
+        </div>
+
+        <!-- Extend Slider -->
+        <div class="slider-row">
+          <div class="slider-header">
+            <span class="sub-label">ARM EXTENSION</span>
+            <span class="slider-val" id="extendVal">0%</span>
+          </div>
+          <input type="range" id="extendSlider" min="0" max="100" value="0"
+                 oninput="document.getElementById('extendVal').textContent = this.value + '%'"/>
+        </div>
+
+        <!-- Pickup Button -->
+        <button class="pickup-btn" id="pickupBtn" onclick="firePickup()">
+          ⬡ PICKUP / RELEASE
+        </button>
+      </div>
+
+      <!-- Water Pump Panel -->
+      <div class="pump-panel disabled" id="pumpPanel">
+        <div class="pump-panel-title">⬡ WATER PUMP</div>
+
+        <div class="pump-visual">
+          <button class="pump-toggle-btn" id="pumpBtn" onclick="togglePump()">
+            <!-- Power SVG icon -->
+            <svg class="pump-icon" viewBox="0 0 48 48">
+              <path class="pi-arc" d="M14 8 A18 18 0 1 0 34 8" stroke-dasharray="300" stroke-dashoffset="70"/>
+              <line class="pi-line" x1="24" y1="4" x2="24" y2="22"/>
+            </svg>
+            <span class="pump-btn-label" id="pumpBtnLabel">OFF</span>
+          </button>
+        </div>
+
+        <div class="pump-stats">
+          <div class="pump-stat-row">
+            <span class="pump-stat-label">STATUS</span>
+            <span class="pump-stat-val" id="pumpStatus">STANDBY</span>
+          </div>
+          <div class="pump-stat-row">
+            <span class="pump-stat-label">FLOW RATE</span>
+            <span class="pump-stat-val" id="pumpFlow">0 L/min</span>
+          </div>
+          <div class="pump-stat-row">
+            <span class="pump-stat-label">RUNTIME</span>
+            <span class="pump-stat-val" id="pumpRuntime">00:00</span>
+          </div>
+          <div class="flow-bar">
+            <div class="flow-fill" id="flowFill"></div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- ── Map Section ───────────────────────────────────────── -->
+  <section class="map-section">
+    <div class="section-label">⬡ ROBOT LOCATION · GPS TRACKER</div>
+    <div class="map-container">
+
+      <div class="map-header">
+        <span class="map-title">⬡ LIVE MAP — JOSE PANGANIBAN, CAMARINES NORTE</span>
+        <div class="map-controls">
+          <button class="map-btn active" id="followBtn" onclick="toggleFollow()">📡 FOLLOW ROBOT</button>
+          <button class="map-btn" onclick="centerHome()">🏠 HOME BASE</button>
+          <button class="map-btn" id="trailBtn" onclick="toggleTrail()">〰 TRAIL ON</button>
+          <button class="map-btn danger" onclick="clearTrail()">✕ CLEAR TRAIL</button>
+        </div>
+      </div>
+
+      <div id="map"></div>
+
+      <div class="map-footer">
+        <div class="map-stat">
+          <span class="map-stat-label">LATITUDE</span>
+          <span class="map-stat-val" id="mapLat">14.1156°</span>
+        </div>
+        <div class="map-stat">
+          <span class="map-stat-label">LONGITUDE</span>
+          <span class="map-stat-val" id="mapLng">122.9521°</span>
+        </div>
+        <div class="map-stat">
+          <span class="map-stat-label">TRAIL POINTS</span>
+          <span class="map-stat-val" id="mapPoints">0</span>
+        </div>
+        <div class="map-stat">
+          <span class="map-stat-label">COVERAGE</span>
+          <span class="map-stat-val" id="mapCoverage">0 m²</span>
+        </div>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- ── Footer ─────────────────────────────────────────── -->
+  <footer>
+    TRAP SYSTEM v1.0 · JOSE PANGANIBAN NATIONAL HIGH SCHOOL · AGRI-ROBOTICS DIVISION · 2025
+  </footer>
+
+</div><!-- #app -->
+
+
+<script>
+  /* ═══════════════════════════════════════════════════
+     LOADER
+  ═══════════════════════════════════════════════════ */
+  window.addEventListener('load', () => {
+    setTimeout(() => {
+      document.getElementById('loader').classList.add('hidden');
+      document.getElementById('app').classList.add('visible');
+      initLog();
+    }, 1800);
+  });
+
+  /* ═══════════════════════════════════════════════════
+     CLOCK
+  ═══════════════════════════════════════════════════ */
+  function updateClocks() {
+    const t = new Date().toLocaleTimeString('en-US', { hour12: false });
+    document.getElementById('snailTime').textContent = t;
+    document.getElementById('eggTime').textContent   = t;
+  }
+  setInterval(updateClocks, 1000);
+  updateClocks();
+
+  /* ═══════════════════════════════════════════════════
+     DETECTION SIMULATION
+  ═══════════════════════════════════════════════════ */
+  const detectionState = { snail: true, egg: false };
+
+  function applyDetectionState() {
+    const snailPanel  = document.getElementById('snailPanel');
+    const eggPanel    = document.getElementById('eggPanel');
+    const snailStatus = document.getElementById('snailStatus');
+    const eggStatus   = document.getElementById('eggStatus');
+    const snailText   = document.getElementById('snailStatusText');
+    const eggText     = document.getElementById('eggStatusText');
+    const conf1El     = document.getElementById('conf1');
+    const confBar1    = document.getElementById('confBar1');
+    const conf2El     = document.getElementById('conf2');
+    const confBar2    = document.getElementById('confBar2');
+    const alertBox    = document.getElementById('alertBox');
+
+    // Snail panel
+    snailPanel.className = 'camera-panel' + (detectionState.snail ? ' detecting' : '');
+    snailStatus.className = 'status-pill ' + (detectionState.snail ? 'detecting' : 'no-detect');
+    snailText.textContent  = detectionState.snail ? 'DETECTING' : 'NO DETECTION';
+
+    // Egg panel
+    eggPanel.className = 'camera-panel' + (detectionState.egg ? ' egg-detecting' : '');
+    eggStatus.className = 'status-pill ' + (detectionState.egg ? 'detecting' : 'no-detect');
+    eggText.textContent  = detectionState.egg ? 'DETECTING' : 'NO DETECTION';
+    if (detectionState.egg) {
+      eggStatus.style.color       = 'var(--amber)';
+      eggStatus.style.borderColor = 'rgba(255,184,48,0.4)';
+      eggStatus.style.background  = 'rgba(255,184,48,0.08)';
+    } else {
+      eggStatus.style.color       = '';
+      eggStatus.style.borderColor = '';
+      eggStatus.style.background  = '';
+    }
+
+    // Confidences
+    const c1 = detectionState.snail ? Math.floor(65 + Math.random()*30) : Math.floor(Math.random()*15);
+    const c2 = detectionState.egg   ? Math.floor(50 + Math.random()*40) : Math.floor(Math.random()*12);
+    conf1El.textContent   = c1 + '%';
+    confBar1.style.width  = c1 + '%';
+    conf2El.textContent   = c2 + '%';
+    confBar2.style.width  = c2 + '%';
+
+    // Alert
+    if (detectionState.snail && detectionState.egg) {
+      alertBox.className    = 'alert-box red';
+      alertBox.textContent  = '⚠ CRITICAL · Snail + Egg cluster detected · Deploying full treatment';
+    } else if (detectionState.snail) {
+      alertBox.className    = 'alert-box green';
+      alertBox.textContent  = '⬡ ACTIVE · Apple snail detected in frame · Targeting pesticide arm';
+    } else if (detectionState.egg) {
+      alertBox.className    = 'alert-box amber';
+      alertBox.textContent  = '⬡ WARNING · Egg cluster detected · Initiating sweep protocol';
+    } else {
+      alertBox.className    = 'alert-box neutral';
+      alertBox.textContent  = '⬡ SCANNING · No targets in field of view · System on standby';
+    }
+  }
+
+  function randomDetectionCycle() {
+    detectionState.snail = Math.random() > 0.35;
+    detectionState.egg   = Math.random() > 0.65;
+    applyDetectionState();
+    addLog(
+      detectionState.snail || detectionState.egg
+        ? `TARGET ${detectionState.snail ? 'SNAIL' : ''}${detectionState.snail && detectionState.egg ? '+' : ''}${detectionState.egg ? 'EGG' : ''} DETECTED`
+        : 'SCAN COMPLETE · NO TARGETS',
+      detectionState.snail || detectionState.egg ? 'highlight' : ''
+    );
+  }
+
+  applyDetectionState();
+  setInterval(randomDetectionCycle, 3500);
+
+  /* ═══════════════════════════════════════════════════
+     MODE CONTROL
+  ═══════════════════════════════════════════════════ */
+  let currentMode = 'auto';
+
+  function setMode(mode) {
+    currentMode = mode;
+    const autoBtn        = document.getElementById('autoBtn');
+    const manualBtn      = document.getElementById('manualBtn');
+    const modeText       = document.getElementById('modeStatusText');
+    const modeDesc       = document.getElementById('modeDesc');
+    const joystickPanel  = document.getElementById('joystickPanel');
+
+    if (mode === 'auto') {
+      autoBtn.classList.add('active');
+      manualBtn.classList.remove('active');
+      modeText.className   = 'mode-status-text auto';
+      modeText.textContent = 'AUTOMATIC';
+      modeDesc.textContent = 'Robot operating autonomously · Joystick disabled';
+      joystickPanel.classList.add('disabled');
+      addLog('MODE SWITCH → AUTOMATIC · Joystick locked', 'highlight');
+    } else {
+      manualBtn.classList.add('active');
+      autoBtn.classList.remove('active');
+      modeText.className   = 'mode-status-text manual';
+      modeText.textContent = 'MANUAL';
+      modeDesc.textContent = 'Operator in control · Joystick active';
+      joystickPanel.classList.remove('disabled');
+      addLog('MODE SWITCH → MANUAL · Joystick enabled', 'warn');
+    }
+  }
+
+  /* ═══════════════════════════════════════════════════
+     JOYSTICK
+  ═══════════════════════════════════════════════════ */
+  const joystickArea  = document.getElementById('joystickArea');
+  const joystickKnob  = document.getElementById('joystickKnob');
+  const joyXEl        = document.getElementById('joyX');
+  const joyYEl        = document.getElementById('joyY');
+  const dirBadge      = document.getElementById('directionBadge');
+
+  const RADIUS      = 70; // max displacement in px
+  let isDragging    = false;
+  let knobX         = 0;
+  let knobY         = 0;
+  let returnAnim    = null;
+
+  function getCenter() {
+    const r = joystickArea.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  }
+
+  function getDirection(x, y) {
+    const angle = Math.atan2(-y, x) * (180 / Math.PI);
+    const mag   = Math.sqrt(x * x + y * y);
+    if (mag < 10) return 'IDLE';
+    if (angle > -45  && angle <= 45)  return 'RIGHT';
+    if (angle > 45   && angle <= 135) return 'FORWARD';
+    if (angle > 135  || angle <= -135)return 'LEFT';
+    return 'BACKWARD';
+  }
+
+  function updateKnob(x, y) {
+    const dist = Math.sqrt(x * x + y * y);
+    if (dist > RADIUS) {
+      x = (x / dist) * RADIUS;
+      y = (y / dist) * RADIUS;
+    }
+    knobX = x; knobY = y;
+    joystickKnob.style.transform = `translate(calc(-50% + ${x}px), calc(-50% + ${y}px))`;
+    const nx = (x / RADIUS).toFixed(2);
+    const ny = (-y / RADIUS).toFixed(2);
+    joyXEl.textContent = (nx >= 0 ? '+' : '') + nx;
+    joyYEl.textContent = (ny >= 0 ? '+' : '') + ny;
+    dirBadge.textContent = getDirection(x, y);
+  }
+
+  function returnToCenter() {
+    cancelAnimationFrame(returnAnim);
+    let startX = knobX, startY = knobY;
+    const start = performance.now();
+    function step(now) {
+      const t = Math.min((now - start) / 200, 1);
+      const ease = 1 - Math.pow(1 - t, 3);
+      const cx = startX * (1 - ease);
+      const cy = startY * (1 - ease);
+      updateKnob(cx, cy);
+      if (t < 1) returnAnim = requestAnimationFrame(step);
+    }
+    returnAnim = requestAnimationFrame(step);
+  }
+
+  // Mouse events
+  joystickKnob.addEventListener('mousedown', e => {
+    if (currentMode !== 'manual') return;
+    isDragging = true;
+    cancelAnimationFrame(returnAnim);
+    e.preventDefault();
+  });
+  document.addEventListener('mousemove', e => {
+    if (!isDragging) return;
+    const c = getCenter();
+    updateKnob(e.clientX - c.x, e.clientY - c.y);
+  });
+  document.addEventListener('mouseup', () => {
+    if (!isDragging) return;
+    isDragging = false;
+    returnToCenter();
+  });
+
+  // Touch events
+  joystickKnob.addEventListener('touchstart', e => {
+    if (currentMode !== 'manual') return;
+    isDragging = true;
+    cancelAnimationFrame(returnAnim);
+    e.preventDefault();
+  }, { passive: false });
+  document.addEventListener('touchmove', e => {
+    if (!isDragging) return;
+    const touch = e.touches[0];
+    const c = getCenter();
+    updateKnob(touch.clientX - c.x, touch.clientY - c.y);
+    e.preventDefault();
+  }, { passive: false });
+  document.addEventListener('touchend', () => {
+    if (!isDragging) return;
+    isDragging = false;
+    returnToCenter();
+  });
+
+  /* ═══════════════════════════════════════════════════
+     LOG SYSTEM
+  ═══════════════════════════════════════════════════ */
+  const LOG_MESSAGES = [
+    'System boot complete',
+    'Camera modules initialized',
+    'AI model loaded · YOLOv8 ready',
+    'Pesticide arm calibrated',
+    'Navigation module online',
+    'GPS sync complete',
+    'Water level sensor OK',
+    'Battery at 87% · Charging not required',
+  ];
+
+  function getTimestamp() {
+    return new Date().toLocaleTimeString('en-US', { hour12: false });
+  }
+
+  function addLog(msg, type = '') {
+    const logArea = document.getElementById('logArea');
+    const entry   = document.createElement('div');
+    entry.className = 'log-entry ' + type;
+    entry.innerHTML = `<span class="ts">[${getTimestamp()}]</span> <span class="msg">${msg}</span>`;
+    logArea.appendChild(entry);
+    logArea.scrollTop = logArea.scrollHeight;
+    // Keep max 40 entries
+    while (logArea.children.length > 40) logArea.removeChild(logArea.firstChild);
+  }
+
+  function initLog() {
+    LOG_MESSAGES.forEach((m, i) => {
+      setTimeout(() => addLog(m, i === 0 ? 'highlight' : ''), i * 180);
+    });
+  }
+
+  // Periodic log events
+  setInterval(() => {
+    const events = [
+      ['Frame processed · 30fps nominal', ''],
+      ['Pesticide reservoir: 74%', ''],
+      ['Motor temp: 38°C · Normal', ''],
+      ['Path recalculated · Obstacle avoided', 'warn'],
+      ['Confidence threshold passed', 'highlight'],
+    ];
+    const [msg, type] = events[Math.floor(Math.random() * events.length)];
+    addLog(msg, type);
+  }, 4200);
+
+  /* ═══════════════════════════════════════════════════
+     ROTATION WHEEL
+  ═══════════════════════════════════════════════════ */
+  let rotationAngle = 0;
+  let rotDragging   = false;
+  let rotStartAngle = 0;
+  let rotBaseAngle  = 0;
+
+  const rotWheel   = document.getElementById('rotationWheel');
+  const rotNeedle  = document.getElementById('rotationNeedle');
+  const rotValEl   = document.getElementById('rotationVal');
+
+  function getWheelCenter() {
+    const r = rotWheel.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  }
+
+  function getAngleFromCenter(cx, cy, mx, my) {
+    return Math.atan2(my - cy, mx - cx) * (180 / Math.PI) + 90;
+  }
+
+  function applyRotation(angle) {
+    rotationAngle = ((angle % 360) + 360) % 360;
+    rotNeedle.style.transform = `translateX(-50%) rotate(${rotationAngle}deg)`;
+    const display = rotationAngle > 180 ? rotationAngle - 360 : rotationAngle;
+    rotValEl.textContent = (display >= 0 ? '+' : '') + Math.round(display) + '°';
+  }
+
+  rotWheel.addEventListener('mousedown', e => {
+    if (currentMode !== 'manual') return;
+    rotDragging = true;
+    const c = getWheelCenter();
+    rotStartAngle = getAngleFromCenter(c.x, c.y, e.clientX, e.clientY);
+    rotBaseAngle  = rotationAngle;
+    e.preventDefault();
+  });
+  document.addEventListener('mousemove', e => {
+    if (!rotDragging) return;
+    const c = getWheelCenter();
+    const current = getAngleFromCenter(c.x, c.y, e.clientX, e.clientY);
+    applyRotation(rotBaseAngle + (current - rotStartAngle));
+  });
+  document.addEventListener('mouseup', () => { rotDragging = false; });
+
+  rotWheel.addEventListener('touchstart', e => {
+    if (currentMode !== 'manual') return;
+    rotDragging = true;
+    const c = getWheelCenter();
+    const t = e.touches[0];
+    rotStartAngle = getAngleFromCenter(c.x, c.y, t.clientX, t.clientY);
+    rotBaseAngle  = rotationAngle;
+    e.preventDefault();
+  }, { passive: false });
+  document.addEventListener('touchmove', e => {
+    if (!rotDragging) return;
+    const c = getWheelCenter();
+    const t = e.touches[0];
+    const current = getAngleFromCenter(c.x, c.y, t.clientX, t.clientY);
+    applyRotation(rotBaseAngle + (current - rotStartAngle));
+    e.preventDefault();
+  }, { passive: false });
+  document.addEventListener('touchend', () => { rotDragging = false; });
+
+  /* ═══════════════════════════════════════════════════
+     PICKUP BUTTON
+  ═══════════════════════════════════════════════════ */
+  function firePickup() {
+    const btn = document.getElementById('pickupBtn');
+    btn.classList.add('firing');
+    btn.textContent = '⬡ EXECUTING...';
+    addLog('ARM PICKUP COMMAND SENT', 'highlight');
+    setTimeout(() => {
+      btn.classList.remove('firing');
+      btn.textContent = '⬡ PICKUP / RELEASE';
+      addLog('ARM PICKUP COMPLETE', '');
+    }, 800);
+  }
+
+  /* ═══════════════════════════════════════════════════
+     WATER PUMP
+  ═══════════════════════════════════════════════════ */
+  let pumpOn       = false;
+  let pumpTimer    = null;
+  let pumpSeconds  = 0;
+
+  function togglePump() {
+    pumpOn = !pumpOn;
+    const btn      = document.getElementById('pumpBtn');
+    const statusEl = document.getElementById('pumpStatus');
+    const flowEl   = document.getElementById('pumpFlow');
+    const runtimeEl= document.getElementById('pumpRuntime');
+    const flowFill = document.getElementById('flowFill');
+    const labelEl  = document.getElementById('pumpBtnLabel');
+
+    if (pumpOn) {
+      btn.classList.add('pump-on');
+      statusEl.textContent = 'ACTIVE';
+      statusEl.classList.add('active');
+      flowEl.textContent   = '2.4 L/min';
+      flowEl.classList.add('active');
+      labelEl.textContent  = 'ON';
+      flowFill.style.width = '80%';
+      flowFill.classList.add('active');
+      addLog('WATER PUMP ACTIVATED', 'highlight');
+
+      pumpSeconds = 0;
+      pumpTimer = setInterval(() => {
+        pumpSeconds++;
+        const m = String(Math.floor(pumpSeconds / 60)).padStart(2, '0');
+        const s = String(pumpSeconds % 60).padStart(2, '0');
+        runtimeEl.textContent = `${m}:${s}`;
+        runtimeEl.classList.add('active');
+      }, 1000);
+    } else {
+      btn.classList.remove('pump-on');
+      statusEl.textContent = 'STANDBY';
+      statusEl.classList.remove('active');
+      flowEl.textContent   = '0 L/min';
+      flowEl.classList.remove('active');
+      labelEl.textContent  = 'OFF';
+      flowFill.style.width = '0%';
+      flowFill.classList.remove('active');
+      runtimeEl.classList.remove('active');
+      addLog('WATER PUMP DEACTIVATED', 'warn');
+      clearInterval(pumpTimer);
+    }
+  }
+
+  /* ═══════════════════════════════════════════════════
+     MAP — Leaflet + OpenStreetMap (no API key needed)
+  ═══════════════════════════════════════════════════ */
+
+  // Load Leaflet dynamically
+  const leafletScript = document.createElement('script');
+  leafletScript.src = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js';
+  leafletScript.onload = initMap;
+  document.head.appendChild(leafletScript);
+
+  // CNSC coordinates — Jose Panganiban National High School
+  const HOME_LAT  = 14.3022;
+  const HOME_LNG  = 122.6988;
+
+  let map, robotMarker, homeMarker, trailPolyline;
+  let trailPoints   = [];
+  let followRobot   = true;
+  let trailEnabled  = true;
+  let simLat        = HOME_LAT;
+  let simLng        = HOME_LNG;
+  let simAngle      = Math.random() * 360;
+
+  function initMap() {
+    // Create map centered on CNSC
+    map = L.map('map', {
+      center: [HOME_LAT, HOME_LNG],
+      zoom: 18,
+      zoomControl: true,
+    });
+
+    // OpenStreetMap tile layer (free, no key)
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 22,
+      attribution: '© OpenStreetMap',
+    }).addTo(map);
+
+    // ── Custom robot icon
+    const robotIcon = L.divIcon({
+      html: `
+        <div style="
+          width:32px;height:32px;border-radius:50%;
+          background:radial-gradient(circle at 35% 30%,#1e4a26,#0a1a0e);
+          border:2px solid #00ff6a;
+          box-shadow:0 0 16px rgba(0,255,106,0.7);
+          display:flex;align-items:center;justify-content:center;
+          font-size:14px;
+        ">🤖</div>`,
+      className: '',
+      iconSize: [32, 32],
+      iconAnchor: [16, 16],
+      popupAnchor: [0, -20],
+    });
+
+    // ── Custom home icon
+    const homeIcon = L.divIcon({
+      html: `
+        <div style="
+          width:28px;height:28px;border-radius:4px;
+          background:var(--panel2,#162a1a);
+          border:2px solid #ffb830;
+          box-shadow:0 0 12px rgba(255,184,48,0.5);
+          display:flex;align-items:center;justify-content:center;
+          font-size:13px;
+        ">🏠</div>`,
+      className: '',
+      iconSize: [28, 28],
+      iconAnchor: [14, 14],
+      popupAnchor: [0, -18],
+    });
+
+    // Place markers
+    homeMarker = L.marker([HOME_LAT, HOME_LNG], { icon: homeIcon })
+      .addTo(map)
+      .bindPopup(`
+        <b style="color:#ffb830">HOME BASE</b><br>
+        Jose Panganiban National High School<br>
+        <span style="color:#7aad82">${HOME_LAT.toFixed(6)}, ${HOME_LNG.toFixed(6)}</span>
+      `);
+
+    robotMarker = L.marker([simLat, simLng], { icon: robotIcon })
+      .addTo(map)
+      .bindPopup(`
+        <b style="color:#00ff6a">TRAP ROBOT</b><br>
+        <span id="popupCoords">${simLat.toFixed(6)}, ${simLng.toFixed(6)}</span><br>
+        <span style="color:#7aad82">STATUS: ACTIVE</span>
+      `);
+
+    // Trail polyline
+    trailPolyline = L.polyline([], {
+      color: '#00ff6a',
+      weight: 2,
+      opacity: 0.7,
+      dashArray: '4 6',
+    }).addTo(map);
+
+    // Start simulation
+    simulateRobotMovement();
+  }
+
+  function simulateRobotMovement() {
+    setInterval(() => {
+      if (!map) return;
+
+      // Simulate natural wandering movement
+      simAngle += (Math.random() - 0.5) * 30;
+      const stepLat = Math.cos(simAngle * Math.PI / 180) * 0.000015;
+      const stepLng = Math.sin(simAngle * Math.PI / 180) * 0.000020;
+
+      // Gentle boundary — keep near CNSC
+      const dLat = simLat - HOME_LAT;
+      const dLng = simLng - HOME_LNG;
+      if (Math.abs(dLat) > 0.0008) simAngle = 180 - simAngle;
+      if (Math.abs(dLng) > 0.001)  simAngle = -simAngle;
+
+      simLat += stepLat;
+      simLng += stepLng;
+
+      // Update marker
+      const newPos = [simLat, simLng];
+      robotMarker.setLatLng(newPos);
+
+      // Update trail
+      if (trailEnabled) {
+        trailPoints.push(newPos);
+        trailPolyline.setLatLngs(trailPoints);
+      }
+
+      // Follow robot if enabled
+      if (followRobot) map.panTo(newPos, { animate: true, duration: 0.5 });
+
+      // Update footer stats
+      document.getElementById('mapLat').textContent      = simLat.toFixed(6) + '°';
+      document.getElementById('mapLng').textContent      = simLng.toFixed(6) + '°';
+      document.getElementById('mapPoints').textContent   = trailPoints.length;
+
+      // Rough coverage estimate (bounding box area in m²)
+      if (trailPoints.length > 1) {
+        const lats = trailPoints.map(p => p[0]);
+        const lngs = trailPoints.map(p => p[1]);
+        const dLtM = (Math.max(...lats) - Math.min(...lats)) * 111320;
+        const dLnM = (Math.max(...lngs) - Math.min(...lngs)) * 111320 * Math.cos(HOME_LAT * Math.PI / 180);
+        document.getElementById('mapCoverage').textContent = Math.round(dLtM * dLnM) + ' m²';
+      }
+
+    }, 1000);  // update every second
+  }
+
+  function toggleFollow() {
+    followRobot = !followRobot;
+    const btn = document.getElementById('followBtn');
+    btn.classList.toggle('active', followRobot);
+    btn.textContent = followRobot ? '📡 FOLLOW ROBOT' : '📡 FOLLOW OFF';
+    addLog(followRobot ? 'MAP: Robot follow enabled' : 'MAP: Robot follow disabled', followRobot ? 'highlight' : '');
+  }
+
+  function centerHome() {
+    if (!map) return;
+    map.setView([HOME_LAT, HOME_LNG], 18, { animate: true });
+    homeMarker.openPopup();
+    addLog('MAP: Centered on home base', '');
+  }
+
+  function toggleTrail() {
+    trailEnabled = !trailEnabled;
+    const btn = document.getElementById('trailBtn');
+    btn.textContent = trailEnabled ? '〰 TRAIL ON' : '〰 TRAIL OFF';
+    btn.classList.toggle('active', trailEnabled);
+    trailPolyline.setStyle({ opacity: trailEnabled ? 0.7 : 0 });
+    addLog('MAP: Trail ' + (trailEnabled ? 'enabled' : 'hidden'), '');
+  }
+
+  function clearTrail() {
+    trailPoints = [];
+    if (trailPolyline) trailPolyline.setLatLngs([]);
+    document.getElementById('mapPoints').textContent   = '0';
+    document.getElementById('mapCoverage').textContent = '0 m²';
+    addLog('MAP: Trail cleared', 'warn');
+  }
+
+
+  const _origSetMode = setMode;
+  setMode = function(mode) {
+    _origSetMode(mode);
+    const armPanel  = document.getElementById('armPanel');
+    const pumpPanel = document.getElementById('pumpPanel');
+    if (mode === 'manual') {
+      armPanel.classList.remove('disabled');
+      pumpPanel.classList.remove('disabled');
+    } else {
+      armPanel.classList.add('disabled');
+      pumpPanel.classList.add('disabled');
+    }
+  };
+
+</script>
+</body>
+</html>
